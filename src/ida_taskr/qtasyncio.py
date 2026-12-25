@@ -790,16 +790,15 @@ class ProcessPoolExecutor(QObject, concurrent.futures.Executor):
             future = self._executor.submit(fn, *args, **kwargs)
             self._futures.append(future)
 
-            # Add callback for Qt signal emission
-            future.add_done_callback(self._on_future_done)
+        # A completed future invokes its callback inline, and the callback needs
+        # _state_lock. Notify observers first, outside the lock as well.
+        try:
+            self.signals.task_submitted.emit(future)
+        except RuntimeError:
+            pass  # Qt object may have been deleted
 
-            # Emit task_submitted signal
-            try:
-                self.signals.task_submitted.emit(future)
-            except RuntimeError:
-                pass  # Qt object may have been deleted
-
-            return future
+        future.add_done_callback(self._on_future_done)
+        return future
 
     def _on_future_done(self, future: concurrent.futures.Future):
         """Called when a future completes - emits appropriate Qt signals."""
@@ -968,16 +967,15 @@ class InterpreterPoolExecutor(QObject, concurrent.futures.Executor):
             future = self._executor.submit(fn, *args, **kwargs)
             self._futures.append(future)
 
-            # Add callback for Qt signal emission
-            future.add_done_callback(self._on_future_done)
+        # A completed future invokes its callback inline, and the callback needs
+        # _state_lock. Notify observers first, outside the lock as well.
+        try:
+            self.signals.task_submitted.emit(future)
+        except RuntimeError:
+            pass  # Qt object may have been deleted
 
-            # Emit task_submitted signal
-            try:
-                self.signals.task_submitted.emit(future)
-            except RuntimeError:
-                pass  # Qt object may have been deleted
-
-            return future
+        future.add_done_callback(self._on_future_done)
+        return future
 
     def _on_future_done(self, future: concurrent.futures.Future):
         """Called when a future completes - emits appropriate Qt signals."""

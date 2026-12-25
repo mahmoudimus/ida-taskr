@@ -390,3 +390,25 @@ class TestQThreadPoolExecutorAlias:
 
         # Should be the same class
         assert QThreadPoolExecutor is ThreadExecutor
+
+
+@pytest.mark.parametrize("pool_name", ["ProcessPoolExecutor", "InterpreterPoolExecutor"])
+def test_submit_already_completed_future(monkeypatch, pool_name):
+    import ida_taskr
+
+    with getattr(ida_taskr, pool_name)(max_workers=1) as pool:
+        class CompletedFuture(concurrent.futures.Future):
+            def add_done_callback(self, fn):
+                # Fail immediately instead of hanging if the callback would deadlock.
+                assert not pool._state_lock.locked()
+                super().add_done_callback(fn)
+
+        done = CompletedFuture()
+        done.set_result(120)
+        monkeypatch.setattr(pool._executor, "submit", lambda *args: done)
+        events = []
+        pool.signals.task_submitted.connect(lambda f: events.append(("submitted", f)))
+        pool.signals.task_completed.connect(lambda f: events.append(("completed", f)))
+        assert pool.submit(compute_factorial, 5) is done
+        assert events == [("submitted", done), ("completed", done)]
+        assert done not in pool._futures
